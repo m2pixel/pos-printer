@@ -1,0 +1,51 @@
+appId: com.inlinepos.printer
+productName: InLinePOS Printer
+copyright: Copyright © 2025 InLinePOS
+
+directories:
+  output: release
+
+# Only include what's needed at runtime
+files:
+  - dist/**/*
+  - assets/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/*.ts"
+  - "!**/node_modules/**/{test,tests,__tests__,spec,specs,__mocks__}/**"
+  - "!**/node_modules/**/{*.md,*.markdown,*.txt,CHANGELOG*,CHANGES*,HISTORY*,AUTHORS*,LICENSE*,NOTICE*}"
+  - "!**/node_modules/**/.{github,travis,circleci,git}/**"
+  - "!**/node_modules/**/example{,s}/**"
+  - "!**/node_modules/**/doc{,s}/**"
+  - "!**/node_modules/**/coverage/**"
+
+# Pack into asar archive for smaller size and faster startup
+asar: true
+# Native modules (escpos-usb) must remain unpacked outside asar
+asarUnpack:
+  - "node_modules/escpos-usb/**"
+  - "node_modules/usb/**"
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icon.png
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: InLinePOS Printer
+
+mac:
+  target:
+    - dmg
+  icon: assets/icon.png
+
+linux:
+  target:
+    - AppImage
+  icon: assets/icon.png
