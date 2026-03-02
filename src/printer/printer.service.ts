@@ -219,23 +219,42 @@ export class PrinterService {
     return new Promise(async (resolve, reject) => {
       try {
         const maxWidth = 32;
-        const sep = '--------------------------------';
+        const sep = '================================';
         const row = (label: string, value: string) =>
           label + ' '.repeat(Math.max(1, maxWidth - label.length - value.length)) + value;
 
-        // --- Items ---
+        // --- Items --- (4 columns: emri | sasi | cmimi | totali)
+        // layout: NAME_W(15) + gap(1) + QTY_W(3) + gap(1) + PRC_W(5) + gap(1) + TOT_W(6) = 32
+        const NAME_W = 15, QTY_W = 3, PRC_W = 5, TOT_W = 6;
+        const itemHeader =
+          'Emertimi'.padEnd(NAME_W) + ' ' +
+          'Sas'.padStart(QTY_W)    + ' ' +
+          'Cmim'.padStart(PRC_W)   + ' ' +
+          'Total'.padStart(TOT_W);
+
         const itemLines: string[] = [];
         if (data.items && Array.isArray(data.items)) {
           data.items.forEach((item: any) => {
             const qty      = (item.quantity || item.qty || 1);
-            const subtotal = (item.subtotal !== undefined ? item.subtotal : qty * (item.price || 0)).toFixed(2);
-            const rawName  = item.name || item.productName || '';
-            const info     = `${qty}x ${subtotal}`;
-            const maxN     = maxWidth - info.length - 1;
-            const display  = rawName.length > maxN ? rawName.substring(0, maxN - 2) + '..' : rawName;
-            itemLines.push(display + ' '.repeat(Math.max(1, maxWidth - display.length - info.length)) + info);
+            const price    = (item.price || 0);
+            const subtotal = (item.subtotal !== undefined ? item.subtotal : qty * price);
+            const rawName  = PrinterService.fix(item.name || item.productName || '');
+            const qtyStr = String(qty).padStart(QTY_W);
+            const prcStr = price.toFixed(2).padStart(PRC_W);
+            const totStr = subtotal.toFixed(2).padStart(TOT_W);
+            const numsLine = ' '.repeat(NAME_W + 1) + qtyStr + ' ' + prcStr + ' ' + totStr;
+            if (rawName.length > NAME_W) {
+              // Name too long for single line: name on its own line, numbers below
+              const nameLine = rawName.length > maxWidth
+                ? rawName.substring(0, maxWidth - 2) + '..'
+                : rawName;
+              itemLines.push(nameLine);
+              itemLines.push(numsLine);
+            } else {
+              itemLines.push(rawName.padEnd(NAME_W) + ' ' + qtyStr + ' ' + prcStr + ' ' + totStr);
+            }
             if (item.extras && Array.isArray(item.extras)) {
-              item.extras.forEach((ex: any) => itemLines.push(`  + ${ex.name || ''}`));
+              item.extras.forEach((ex: any) => itemLines.push(`  + ${PrinterService.fix(ex.name || '')}`));
             }
           });
         } else if (data.itemsText) {
@@ -250,7 +269,7 @@ export class PrinterService {
         const subtotalLine = row('Nentotali:', subtotalVal.toFixed(2));
         const taxLine      = taxVal > 0 ? row('TVSH:', taxVal.toFixed(2)) : null;
         const tipLine      = tipVal > 0 ? row('Tip:', `+${tipVal.toFixed(2)}`) : null;
-        const totalLine    = row('TOTALI:', totalVal.toFixed(2));
+
 
         // --- Invoice number + date ---
         const invoiceNum   = data.invoiceNumber ? `#${data.invoiceNumber}` : '';
@@ -259,37 +278,41 @@ export class PrinterService {
         // ====== PRINT ======
         // 1. Header
         this.printer
-          .font('a').align('ct').size(0, 0).style('normal')
-          .text(data.restaurantName || 'Restaurant')
+          .font('a').align('ct').size(0, 0)
+          .style('b').size(1, 1).text(PrinterService.fix(data.restaurantName || 'Restaurant')).size(0, 0).style('normal')
           .text('');
 
         if (invoiceNum) {
-          this.printer.style('b').text(`FATURE ${invoiceNum}`).style('normal');
+          this.printer.text(`FATURE ${invoiceNum}`);
         }
 
         this.printer.text(sep).align('lt');
 
         // 2. Table / waiter / date
-        this.printer.text(`Tavolina: ${data.tableName || ''}`);
-        if (data.waiterName) this.printer.text(`Kamerieri: ${data.waiterName}`);
-        if (data.customerName) this.printer.text(`Klienti: ${data.customerName}`);
+        this.printer.text(`Tavolina: ${PrinterService.fix(data.tableName || '')}`);
+        if (data.waiterName) this.printer.text(`Kamerieri: ${PrinterService.fix(data.waiterName)}`);
+        if (data.customerName) this.printer.text(`Klienti: ${PrinterService.fix(data.customerName)}`);
         this.printer.text(dateTimeLine);
 
         // 3. Items
         this.printer.align('ct').text(sep).align('lt');
+        this.printer.style('b').text(itemHeader).style('normal');
         itemLines.forEach(line => this.printer.text(line));
 
         // 4. Totals
         this.printer.align('ct').text(sep).align('lt').text(subtotalLine);
         if (taxLine)  this.printer.text(taxLine);
         if (tipLine)  this.printer.text(tipLine);
-        this.printer.style('b').text(totalLine).style('normal');
+        this.printer
+          .align('ct').text(sep)
+          .style('b').text('TOTALI')
+          .size(1, 1).text(`${totalVal.toFixed(2)} EUR`).size(0, 0).style('normal')
+          .text(sep);
 
         // 5. Payment + thanks
         this.printer
-          .align('ct').text(sep).align('lt')
+          .align('ct')
           .text(`Pagesa: ${data.paymentMethod || 'Cash'}`)
-          .text('').align('ct')
           .text('Falemindert!')
           .text('').cut();
         
@@ -381,7 +404,7 @@ export class PrinterService {
           .align('ct')
           .size(0, 0)
           .style('normal')
-          .text(data.restaurantName || 'Restaurant')
+          .text(PrinterService.fix(data.restaurantName || 'Restaurant'))
           .text('')
           .style('b')
           .text('Raporti i Porosive')
@@ -485,12 +508,12 @@ export class PrinterService {
     return new Promise((resolve, reject) => {
       try {
         const maxWidth = 32;
-        const sep = '--------------------------------';
+        const sep = '================================';
         const row = (label: string, value: string) =>
           label + ' '.repeat(Math.max(1, maxWidth - label.length - value.length)) + value;
 
         // --- Header info ---
-        const employeeLine  = `Punetori: ${data.employeeName || 'N/A'}`;
+        const employeeLine  = `Punetori: ${PrinterService.fix(data.employeeName || 'N/A')}`;
         const startLine     = `Filloi:   ${data.startTime || ''}`;
         const endLine       = data.endTime ? `Mbaroi:   ${data.endTime}` : null;
         const durationLine  = `Kohezgjatja: ${data.duration || 'N/A'}`;
@@ -532,7 +555,7 @@ export class PrinterService {
           .align('ct')
           .size(0, 0)
           .style('normal')
-          .text(data.restaurantName || 'Restaurant')
+          .text(PrinterService.fix(data.restaurantName || 'Restaurant'))
           .text('')
           .style('b')
           .text('RAPORT NDRRIMI')
@@ -652,7 +675,7 @@ export class PrinterService {
     return new Promise((resolve, reject) => {
       try {
         const maxWidth = 32;
-        const sep = '--------------------------------';
+        const sep = '================================';
         const format = data.format || 'simple';
 
         // Ticket label (KITCHEN / BAR / custom name)
@@ -664,16 +687,18 @@ export class PrinterService {
         // 1. Header
         this.printer
           .font('a').align('ct').size(0, 0)
-          .style('b').text(`*** ${ticketLabel} ***`).style('normal')
+          .style('b').text(`*** ${ticketLabel} ***`)
+          .text('')
           .align('lt')
-          .text(`Tavolina: ${data.tableName || 'N/A'}`);
+          .text(`TAVOLINA: ${PrinterService.fix(data.tableName || 'N/A').toUpperCase()}`)
+          .style('normal');
 
         const orderTimeStr = [
           data.orderNumber ? `#${data.orderNumber}` : '',
           data.time || '',
         ].filter(Boolean).join('  ');
         if (orderTimeStr) this.printer.text(orderTimeStr);
-        if (data.waiterName) this.printer.text(`Kamerieri: ${data.waiterName}`);
+        if (data.waiterName) this.printer.text(`Kamerieri: ${PrinterService.fix(data.waiterName)}`);
 
         this.printer.align('ct').text(sep).align('lt');
 
@@ -682,28 +707,28 @@ export class PrinterService {
           data.items.forEach((item: any) => {
             if (format === 'extended' && item.subtotal !== undefined) {
               const sub  = (item.subtotal || item.price * item.quantity || 0).toFixed(2);
-              const name = `${item.quantity}x ${item.name || ''}`;
+              const name = `${item.quantity}x ${PrinterService.fix(item.name || '').toUpperCase()}`;
               const pad  = Math.max(1, maxWidth - name.length - sub.length - 1);
-              this.printer.text(`${name}${' '.repeat(pad)}${sub}`);
+              this.printer.style('b').text(`${name}${' '.repeat(pad)}${sub}`).style('normal');
             } else {
-              this.printer.text(`${item.quantity}x ${item.name || ''}`.substring(0, maxWidth));
+              this.printer.style('b').text(`${item.quantity}x ${PrinterService.fix(item.name || '').toUpperCase()}`.substring(0, maxWidth)).style('normal');
             }
 
             if (item.extras && Array.isArray(item.extras)) {
               item.extras.forEach((extra: any) => {
                 if (format === 'extended' && extra.price !== undefined) {
                   const ep  = extra.price.toFixed(2);
-                  const en  = `  + ${extra.name || ''}`;
+                  const en  = `  + ${PrinterService.fix(extra.name || '')}`;
                   const pad = Math.max(1, maxWidth - en.length - ep.length - 1);
                   this.printer.text(`${en}${' '.repeat(pad)}${ep}`);
                 } else {
-                  this.printer.text(`  + ${extra.name || ''}`.substring(0, maxWidth));
+                  this.printer.text(`  + ${PrinterService.fix(extra.name || '')}`.substring(0, maxWidth));
                 }
               });
             }
 
             if (item.notes) {
-              const noteText = `  ${item.notes}`;
+              const noteText = `  ${PrinterService.fix(item.notes)}`;
               const wrapped = noteText.match(new RegExp(`.{1,${maxWidth}}`, 'g')) || [noteText];
               wrapped.forEach((line: string) => this.printer.text(line));
             }
@@ -714,11 +739,11 @@ export class PrinterService {
 
         // 3. Message (if any)
         if (data.message) {
-          const msgText = `${data.message}`;
+          const msgText = PrinterService.fix(data.message);
           const wrapped = msgText.match(new RegExp(`.{1,${maxWidth}}`, 'g')) || [msgText];
-          this.printer.align('lt');
+          this.printer.align('lt').style('b');
           wrapped.forEach((line: string) => this.printer.text(line));
-          this.printer.align('ct').text(sep);
+          this.printer.style('normal').align('ct').text(sep);
         }
 
         // 4. Totals (extended only)
@@ -994,6 +1019,20 @@ export class PrinterService {
       }
     }
     return { ...this.status };
+  }
+
+  // Normalize Albanian (and common diacritic) characters to ASCII equivalents.
+  // Thermal printers use single-byte code pages (CP437/CP850); UTF-8 multi-byte
+  // sequences for ë/ç produce garbage output. This ensures correct display on
+  // any printer without depending on a specific code page setting.
+  private static fix(text: string): string {
+    return text
+      .replace(/Ë/g, 'E').replace(/ë/g, 'e')
+      .replace(/Ç/g, 'C').replace(/ç/g, 'c')
+      .replace(/Ä/g, 'A').replace(/ä/g, 'a')
+      .replace(/Ö/g, 'O').replace(/ö/g, 'o')
+      .replace(/Ü/g, 'U').replace(/ü/g, 'u')
+      .replace(/[^\x00-\x7F]/g, '?'); // fallback: any remaining non-ASCII → ?
   }
 
   disconnect(): void {

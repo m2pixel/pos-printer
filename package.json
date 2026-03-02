@@ -1,7 +1,7 @@
 {
   "name": "inlinepos-printer",
   "productName": "InLinePOS Printer",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "InLinePOS Printer - Desktop printer app për Restaurant POS",
   "main": "dist/main/main.js",
   "scripts": {
@@ -28,7 +28,14 @@
       "private": false
     },
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "assets/icon.png"
     },
     "nsis": {
@@ -36,7 +43,12 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": false
     },
-    "files": ["dist/**/*", "assets/**/*", "node_modules/**/*", "package.json"],
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
     "directories": {
       "output": "release"
     }

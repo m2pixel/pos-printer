@@ -102,6 +102,21 @@ export class ApiService {
     }
   }
 
+  /**
+   * Exchanges the current short-lived access token for a 365-day desktop token.
+   * Called immediately after a successful login so the desktop app never needs
+   * re-authentication as long as the organization exists.
+   */
+  async getDesktopToken(): Promise<string | null> {
+    try {
+      const response = await this.client.post('/auth/desktop-token');
+      return response.data.token ?? null;
+    } catch (error: any) {
+      console.error('[ApiService] Failed to get desktop token:', error.message || error);
+      return null;
+    }
+  }
+
   async login(email: string, password: string): Promise<{ token: string; organization: any }> {
     try {
       // Use the same client with baseURL (/api/v1/auth/login)
@@ -128,6 +143,26 @@ export class ApiService {
         console.error('[ApiService] Error fetching organization:', error.message || error);
       }
       throw new Error(error.response?.data?.message || 'Failed to fetch organization');
+    }
+  }
+
+  /**
+   * Validates the stored JWT token against the server.
+   * - Returns { valid: true } if token is accepted.
+   * - Returns { valid: false, reason: 'unauthorized' } on 401/403 (expired/invalid token).
+   * - Returns { valid: true, offline: true } when server is unreachable (don't log out offline users).
+   */
+  async validateToken(): Promise<{ valid: boolean; reason?: string; offline?: boolean }> {
+    try {
+      await this.client.get('/organization', { timeout: 5000 });
+      return { valid: true };
+    } catch (error: any) {
+      const status = error.response?.status;
+      if (status === 401 || status === 403) {
+        return { valid: false, reason: 'unauthorized' };
+      }
+      // Network error (ECONNREFUSED, ETIMEDOUT, etc.) — server may be down, keep user logged in
+      return { valid: true, offline: true };
     }
   }
 }

@@ -15,9 +15,9 @@ const JOB_LABEL: Record<string, string> = {
   invoice: 'Faturë',
   'shift-report': 'Raport turni',
   'orders-report': 'Raport porosish',
-  'order-ticket': 'Biletë porosie',
-  'kitchen-ticket': 'Biletë kuzhine',
-  'bar-ticket': 'Biletë bar',
+  'order-ticket': 'Tiketë porosie',
+  'kitchen-ticket': 'Tiketë kuzhine',
+  'bar-ticket': 'Tiketë bar',
 };
 
 function StatusBadge({ status }: { status: string }) {

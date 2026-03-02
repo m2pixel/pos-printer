@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     auth: {
       isLoggedIn: () => ipcRenderer.invoke('auth:isLoggedIn'),
+      validate: () => ipcRenderer.invoke('auth:validate'),
     },
 
   // Sync
@@ -97,6 +98,7 @@ declare global {
       };
       auth: {
         isLoggedIn: () => Promise<boolean>;
+        validate: () => Promise<{ valid: boolean; reason?: string; offline?: boolean }>;
       };
       sync: {
         start: () => Promise<boolean>;

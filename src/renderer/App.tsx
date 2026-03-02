@@ -44,8 +44,23 @@ export default function App() {
   const checkLoginStatus = async () => {
     try {
       const loggedIn = await window.electronAPI.auth.isLoggedIn();
-      setIsLoggedIn(loggedIn);
-      if (loggedIn) loadOrganizationName();
+      if (!loggedIn) {
+        setIsLoggedIn(false);
+        return;
+      }
+
+      // Token exists in config — verify it's still valid with the server.
+      // If 401/403 (expired token): auto-logout and show login screen.
+      // If server unreachable: stay logged in (offline scenario).
+      const { valid, reason } = await window.electronAPI.auth.validate();
+      if (!valid && reason === 'unauthorized') {
+        await window.electronAPI.api.logout();
+        setIsLoggedIn(false);
+        return;
+      }
+
+      setIsLoggedIn(true);
+      loadOrganizationName();
     } catch (error) {
       console.error('Error checking login status:', error);
     } finally {

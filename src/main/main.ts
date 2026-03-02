@@ -37,6 +37,16 @@ class DesktopApp {
     this.initializeApp();
   }
 
+  private applyAutoStart(enabled: boolean) {
+    // Only works in packaged (production) app
+    if (!app.isPackaged) return;
+    app.setLoginItemSettings({
+      openAtLogin: enabled,
+      openAsHidden: true, // Start minimized to tray
+      path: app.getPath('exe'),
+    });
+  }
+
   private initializeApp() {
     // Wait for Electron to be ready
     app.whenReady().then(() => {
@@ -45,6 +55,9 @@ class DesktopApp {
       this.setupIpcHandlers();
       this.setupAutoUpdater();
       this.startSyncLoop();
+      // Apply saved auto-start setting on every launch
+      const autoStart = this.configService.get('autoStart');
+      this.applyAutoStart(!!autoStart);
     });
 
     app.on('window-all-closed', () => {
@@ -303,6 +316,10 @@ class DesktopApp {
       } else {
         this.configService.set(key, value);
       }
+      // Apply auto-start immediately when toggled
+      if (key === 'autoStart') {
+        this.applyAutoStart(!!value);
+      }
       return true;
     });
 
@@ -412,15 +429,23 @@ class DesktopApp {
     ipcMain.handle('api:login', async (_, email: string, password: string) => {
       try {
         const result = await this.apiService.login(email, password);
-        // Save token and organization info
-        this.configService.set('apiKey', result.token);
+
+        // Temporarily set the short-lived token so we can call the desktop-token endpoint
+        this.apiService['client'].defaults.headers.common['Authorization'] = `Bearer ${result.token}`;
+
+        // Exchange for a 365-day desktop token so the app never needs daily re-authentication.
+        // Falls back to the 24h token if the exchange fails (e.g. older backend).
+        const desktopToken = await this.apiService.getDesktopToken();
+        const tokenToSave = desktopToken ?? result.token;
+
+        this.configService.set('apiKey', tokenToSave);
         this.configService.set('loggedIn', true);
         if (result.organization) {
           this.configService.set('organizationId', result.organization.id);
           this.configService.set('organizationName', result.organization.name);
         }
-        // Update API service with new token
-        this.apiService['client'].defaults.headers.common['Authorization'] = `Bearer ${result.token}`;
+        // Update Authorization header with the final token
+        this.apiService['client'].defaults.headers.common['Authorization'] = `Bearer ${tokenToSave}`;
         return { success: true, organization: result.organization };
       } catch (error: any) {
         return { success: false, error: error.message || 'Login failed' };
@@ -447,6 +472,12 @@ class DesktopApp {
 
     ipcMain.handle('auth:isLoggedIn', async () => {
       return this.configService.get('loggedIn') && !!this.configService.get('apiKey');
+    });
+
+    ipcMain.handle('auth:validate', async () => {
+      const hasToken = this.configService.get('loggedIn') && !!this.configService.get('apiKey');
+      if (!hasToken) return { valid: false, reason: 'no_token' };
+      return await this.apiService.validateToken();
     });
 
     // Sync handlers
